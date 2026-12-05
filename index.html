@@ -36,6 +36,25 @@
   document.getElementById('app').src = APP_URL;
   document.getElementById('direct').href = APP_URL;
   setTimeout(() => { document.getElementById('help').hidden = false; }, 10000);
+  // Kontaktauswahl des Handys (nur Android/Chrome): Die App läuft im Rahmen und darf das Adressbuch nicht selbst öffnen.
+  // Diese Seite öffnet auf Anfrage der App die Kontaktauswahl und reicht genau den gewählten Kontakt weiter.
+  const APP_ORIGIN = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/;
+  window.addEventListener('message', async (ev) => {
+    const d = ev.data;
+    if (!d || d.jl !== 'kontakt' || !APP_ORIGIN.test(ev.origin) || !ev.source) return;
+    const antwort = (o) => ev.source.postMessage(Object.assign({ jl: 'kontakt', id: d.id }, o), ev.origin);
+    const kann = 'contacts' in navigator && 'ContactsManager' in window;
+    if (d.typ === 'hallo') { antwort({ typ: 'bereit', kann: kann }); return; }
+    if (d.typ !== 'wahl') return;
+    if (!kann) { antwort({ typ: 'ergebnis', fehler: 'Dieses Gerät unterstützt die Kontaktauswahl nicht.' }); return; }
+    try {
+      const r = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: false });
+      const k = r && r[0];
+      antwort({ typ: 'ergebnis', kontakt: k ? { name: (k.name || [])[0] || '', tel: k.tel || [], email: k.email || [] } : null });
+    } catch (e) {
+      antwort({ typ: 'ergebnis', fehler: String(e && e.message || e) });
+    }
+  });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
 </script>
 </body>
